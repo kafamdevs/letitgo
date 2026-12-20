@@ -2,13 +2,14 @@
 
 import React, { useCallback, useMemo, useRef, useState } from "react";
 import { AnimatePresence, motion } from "framer-motion";
-import { Volume2, VolumeX } from "lucide-react";
+import { Check, Share2, Volume2, VolumeX } from "lucide-react";
 import { getRitualMode } from "@/ritual/registry";
 import { soundEngine } from "@/audio/soundEngine";
 import { ForestBackdrop } from "./ForestBackdrop";
 import { HearthCanvas } from "./HearthCanvas";
 import { MapleLeafSurface } from "./MapleLeafSurface";
 import { BurnCanvas } from "./BurnCanvas";
+import { PostReleaseOverlay } from "./PostReleaseOverlay";
 
 interface ActiveBurn {
   snapshot: HTMLCanvasElement;
@@ -24,8 +25,12 @@ export const LetItGoApp: React.FC = () => {
   const hasInteractedRef = useRef(false);
 
   const [isNearFire, setIsNearFire] = useState(false);
+  const [isDraggingLeaf, setIsDraggingLeaf] = useState(false);
   const [activeBurn, setActiveBurn] = useState<ActiveBurn | null>(null);
+  const [showReflection, setShowReflection] = useState(false);
+  const [releasedCount, setReleasedCount] = useState(0);
   const [leafKey, setLeafKey] = useState(0);
+  const [headerCopied, setHeaderCopied] = useState(false);
 
   // Unlock Web Audio API on first user interaction unless user explicitly muted
   const handleUserInteraction = useCallback(() => {
@@ -46,6 +51,37 @@ export const LetItGoApp: React.FC = () => {
     setIsMuted(nextMuted);
   };
 
+  const handleHeaderShare = async () => {
+    handleUserInteraction();
+    const shareUrl =
+      typeof window !== "undefined"
+        ? window.location.origin
+        : "https://letitgo-ritual.netlify.app";
+
+    if (typeof navigator !== "undefined" && navigator.share) {
+      try {
+        await navigator.share({
+          title: "LetItGo — Release Your Thoughts",
+          text: "A quiet, zero-login sanctuary to write down what weighs on you and let it burn away.",
+          url: shareUrl,
+        });
+        return;
+      } catch {
+        // Fall through to clipboard
+      }
+    }
+
+    if (typeof navigator !== "undefined" && navigator.clipboard) {
+      try {
+        await navigator.clipboard.writeText(shareUrl);
+        setHeaderCopied(true);
+        window.setTimeout(() => setHeaderCopied(false), 2200);
+      } catch {
+        // ignore
+      }
+    }
+  };
+
   const handleRelease = useCallback(
     (
       snapshot: HTMLCanvasElement,
@@ -53,6 +89,7 @@ export const LetItGoApp: React.FC = () => {
       displaySize: number
     ) => {
       setIsNearFire(false);
+      setIsDraggingLeaf(false);
       setActiveBurn({ snapshot, origin, displaySize });
       soundEngine.playBurnWhoosh();
     },
@@ -61,6 +98,12 @@ export const LetItGoApp: React.FC = () => {
 
   const handleBurnComplete = useCallback(() => {
     setActiveBurn(null);
+    setReleasedCount((c) => c + 1);
+    setShowReflection(true);
+  }, []);
+
+  const handleWriteAnother = useCallback(() => {
+    setShowReflection(false);
     setLeafKey((k) => k + 1);
   }, []);
 
@@ -74,62 +117,119 @@ export const LetItGoApp: React.FC = () => {
       {/* Full-screen moody Japanese twilight forest & ambient glow */}
       <ForestBackdrop fireIntensity={fireIntensity} />
 
-      {/* Minimal Header: Top-Left Wordmark & Top-Right Sound Toggle */}
+      {/* Minimal Header: Top-Left Wordmark & Top-Right Controls */}
       <header className="relative z-30 flex items-center justify-between px-5 pt-3 sm:px-8 sm:pt-5">
-        <h1
-          className="text-lg font-normal tracking-[0.14em] text-[#e6dfd5]/90 sm:text-xl"
-          style={{ fontFamily: "var(--font-yuji), serif" }}
-        >
-          LetItGo
-        </h1>
-
-        <button
-          type="button"
-          onClick={(e) => {
-            e.stopPropagation();
-            toggleMute();
-          }}
-          className="flex items-center gap-2 rounded-full border border-white/10 bg-[#12161c]/70 px-3 py-1.5 text-xs text-stone-300 backdrop-blur-md transition hover:border-white/20 hover:text-white"
-          aria-label={isMuted ? "Unmute ambient fire sound" : "Mute ambient fire sound"}
-          title={isMuted ? "Unmute soundscape" : "Mute soundscape"}
-        >
-          {isMuted ? (
-            <VolumeX className="h-3.5 w-3.5 text-stone-400" />
-          ) : (
-            <Volume2 className="h-3.5 w-3.5 text-amber-300" />
+        <div className="flex items-baseline gap-3">
+          <h1
+            className="text-lg font-normal tracking-[0.14em] text-[#e6dfd5]/90 sm:text-xl"
+            style={{ fontFamily: "var(--font-yuji), serif" }}
+          >
+            LetItGo
+          </h1>
+          {releasedCount > 0 && !showReflection && (
+            <span className="hidden text-[11px] text-stone-400/70 sm:inline">
+              {releasedCount} released tonight
+            </span>
           )}
-          <span className="hidden sm:inline">
-            {isMuted ? "Sound off" : "Sound on"}
-          </span>
-        </button>
+        </div>
+
+        <div className="flex items-center gap-2">
+          <button
+            type="button"
+            onClick={(e) => {
+              e.stopPropagation();
+              void handleHeaderShare();
+            }}
+            className="flex items-center gap-1.5 rounded-full border border-white/10 bg-[#12161c]/70 px-3 py-1.5 text-xs text-stone-300 backdrop-blur-md transition hover:border-white/20 hover:text-white"
+            aria-label="Share LetItGo"
+            title="Share LetItGo"
+          >
+            {headerCopied ? (
+              <Check className="h-3.5 w-3.5 text-emerald-300" />
+            ) : (
+              <Share2 className="h-3.5 w-3.5 text-stone-400" />
+            )}
+            <span className="hidden sm:inline">
+              {headerCopied ? "Copied" : "Share"}
+            </span>
+          </button>
+
+          <button
+            type="button"
+            onClick={(e) => {
+              e.stopPropagation();
+              toggleMute();
+            }}
+            className="flex items-center gap-2 rounded-full border border-white/10 bg-[#12161c]/70 px-3 py-1.5 text-xs text-stone-300 backdrop-blur-md transition hover:border-white/20 hover:text-white"
+            aria-label={
+              isMuted ? "Unmute ambient fire sound" : "Mute ambient fire sound"
+            }
+            title={isMuted ? "Unmute soundscape" : "Mute soundscape"}
+          >
+            {isMuted ? (
+              <VolumeX className="h-3.5 w-3.5 text-stone-400" />
+            ) : (
+              <Volume2 className="h-3.5 w-3.5 text-amber-300" />
+            )}
+            <span className="hidden sm:inline">
+              {isMuted ? "Sound off" : "Sound on"}
+            </span>
+          </button>
+        </div>
       </header>
 
-      {/* Upper-Center Interactive Maple Leaf Surface */}
+      {/* Upper-Center Interactive Maple Leaf Surface or Post-Release Moment */}
       <section
         className="relative z-20 flex min-h-0 flex-1 items-center justify-center px-4"
         aria-label="Writing surface"
       >
         <AnimatePresence mode="wait">
-          <motion.div
-            key={leafKey}
-            initial={{ opacity: 0, y: -12, scale: 0.96 }}
-            animate={{ opacity: 1, y: 0, scale: 1 }}
-            exit={{ opacity: 0 }}
-            transition={{ duration: 0.85, ease: "easeOut" }}
-          >
-            <MapleLeafSurface
-              mode={mode}
-              isBurning={Boolean(activeBurn)}
-              onDragNearFire={setIsNearFire}
-              onRelease={handleRelease}
-              onUserInteraction={handleUserInteraction}
+          {showReflection ? (
+            <PostReleaseOverlay
+              key="reflection"
+              releasedCount={releasedCount}
+              onWriteAnother={handleWriteAnother}
             />
-          </motion.div>
+          ) : (
+            <motion.div
+              key={`leaf-${leafKey}`}
+              initial={{ opacity: 0, y: -12, scale: 0.96 }}
+              animate={{ opacity: 1, y: 0, scale: 1 }}
+              exit={{ opacity: 0 }}
+              transition={{ duration: 0.85, ease: "easeOut" }}
+            >
+              <MapleLeafSurface
+                mode={mode}
+                isBurning={Boolean(activeBurn)}
+                onDragNearFire={setIsNearFire}
+                onDragStateChange={setIsDraggingLeaf}
+                onRelease={handleRelease}
+                onUserInteraction={handleUserInteraction}
+              />
+            </motion.div>
+          )}
         </AnimatePresence>
       </section>
 
       {/* Bottom-Center Sunken Hearth (Irori) & Privacy Footer */}
       <footer className="relative z-10 flex flex-col items-center justify-end pb-2 sm:pb-3">
+        <AnimatePresence>
+          {isDraggingLeaf && (
+            <motion.p
+              initial={{ opacity: 0, y: 4 }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={{ opacity: 0, y: 4 }}
+              className={`pointer-events-none mb-1 text-[11px] tracking-wider ${
+                isNearFire
+                  ? "font-medium text-amber-200"
+                  : "text-amber-300/70"
+              }`}
+            >
+              {isNearFire ? "Release to burn" : "Drop into the embers"}
+            </motion.p>
+          )}
+        </AnimatePresence>
+
         <div className="-mb-2 sm:-mb-3">
           <HearthCanvas intensity={fireIntensity} isDropReady={isNearFire} />
         </div>

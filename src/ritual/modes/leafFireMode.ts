@@ -135,7 +135,13 @@ export const leafFireMode: RitualModeDefinition = {
       widthPct: 38,
       heightPct: 27,
     },
-    inkColor: "#2b1d12",
+    inkColor: "#170e08",
+    inkPalette: [
+      { id: "sumi", label: "Sumi Ink", color: "#170e08", isLight: false },
+      { id: "ivory", label: "Moonlit Ivory", color: "#fbf3e4", isLight: true },
+      { id: "gold", label: "Ember Gold", color: "#fde68a", isLight: true },
+      { id: "crimson", label: "Deep Crimson", color: "#4a0b06", isLight: false },
+    ],
     maxCharacters: DEFAULT_MAX_CHARACTERS,
     fontSize: {
       min: 12,

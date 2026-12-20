@@ -15,13 +15,22 @@ export interface NormalizedRect {
   heightPct: number;
 }
 
+export interface InkPaletteOption {
+  id: string;
+  label: string;
+  color: string;
+  isLight: boolean;
+}
+
 export interface WritingSurfaceConfig {
   /** Safe inner rectangular bounds strictly inside the organic shape */
   safeBounds: NormalizedRect;
   /** Optional CSS clip-path for extra organic containment */
   textClipPath?: string;
-  /** Ink color used for both text and brush strokes */
+  /** Default ink color used for both text and brush strokes */
   inkColor: string;
+  /** Curated ink palette choices */
+  inkPalette: InkPaletteOption[];
   /** Default character limit */
   maxCharacters: number;
   /** Font size bounds in px */

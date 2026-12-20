@@ -5,6 +5,7 @@ interface SnapshotOptions {
   text: string;
   fontSizePx: number;
   fontFamily: string;
+  inkColor?: string;
   brushCanvas: HTMLCanvasElement | null;
   size?: number;
 }
@@ -18,6 +19,7 @@ export function createLeafSnapshot({
   text,
   fontSizePx,
   fontFamily,
+  inkColor,
   brushCanvas,
   size = 420,
 }: SnapshotOptions): HTMLCanvasElement {
@@ -28,6 +30,7 @@ export function createLeafSnapshot({
   if (!ctx) return canvas;
 
   const { boundaryMask, writingSurface } = mode;
+  const activeInk = inkColor ?? writingSurface.inkColor;
 
   // 1. Clip to exact leaf boundary
   ctx.save();
@@ -75,7 +78,6 @@ export function createLeafSnapshot({
   // 4. Composite freehand brush ink
   if (brushCanvas) {
     ctx.save();
-    ctx.globalCompositeOperation = "multiply";
     ctx.drawImage(brushCanvas, 0, 0, size, size);
     ctx.restore();
   }
@@ -92,8 +94,7 @@ export function createLeafSnapshot({
     const lineHeight = scaledFont * 1.35;
 
     ctx.save();
-    ctx.globalCompositeOperation = "multiply";
-    ctx.fillStyle = writingSurface.inkColor;
+    ctx.fillStyle = activeInk;
     ctx.font = `${scaledFont}px ${fontFamily}`;
     ctx.textAlign = "center";
     ctx.textBaseline = "top";

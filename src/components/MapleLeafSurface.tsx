@@ -49,6 +49,7 @@ interface MapleLeafSurfaceProps {
   mode: RitualModeDefinition;
   isBurning: boolean;
   onDragNearFire: (isNear: boolean) => void;
+  onDragStateChange?: (isDragging: boolean) => void;
   onRelease: (
     snapshot: HTMLCanvasElement,
     origin: { x: number; y: number },
@@ -61,6 +62,7 @@ export const MapleLeafSurface: React.FC<MapleLeafSurfaceProps> = ({
   mode,
   isBurning,
   onDragNearFire,
+  onDragStateChange,
   onRelease,
   onUserInteraction,
 }) => {
@@ -69,6 +71,9 @@ export const MapleLeafSurface: React.FC<MapleLeafSurfaceProps> = ({
 
   const [inputMode, setInputMode] = useState<InputMode>("type");
   const [text, setText] = useState("");
+  const [selectedInk, setSelectedInk] = useState(
+    () => writingSurface.inkPalette[0]
+  );
   const [manualFontSize, setManualFontSize] = useState(
     writingSurface.fontSize.default
   );
@@ -264,7 +269,7 @@ export const MapleLeafSurface: React.FC<MapleLeafSurfaceProps> = ({
       ctx.save();
       boundaryMask.traceCanvasPath(ctx, canvas.width, canvas.height);
       ctx.clip();
-      ctx.fillStyle = writingSurface.inkColor;
+      ctx.fillStyle = selectedInk.color;
       ctx.beginPath();
       ctx.arc(pt.x, pt.y, 2.2, 0, Math.PI * 2);
       ctx.fill();
@@ -285,11 +290,11 @@ export const MapleLeafSurface: React.FC<MapleLeafSurfaceProps> = ({
     boundaryMask.traceCanvasPath(ctx, canvas.width, canvas.height);
     ctx.clip();
 
-    ctx.strokeStyle = writingSurface.inkColor;
+    ctx.strokeStyle = selectedInk.color;
     ctx.lineWidth = 4.2;
     ctx.lineCap = "round";
     ctx.lineJoin = "round";
-    ctx.globalAlpha = 0.88;
+    ctx.globalAlpha = 0.92;
 
     const midX = (prev.x + pt.x) / 2;
     const midY = (prev.y + pt.y) / 2;
@@ -351,6 +356,7 @@ export const MapleLeafSurface: React.FC<MapleLeafSurfaceProps> = ({
         text,
         fontSizePx: autoFontSize,
         fontFamily,
+        inkColor: selectedInk.color,
         brushCanvas: brushCanvasRef.current,
         size: 420,
       });
@@ -363,6 +369,7 @@ export const MapleLeafSurface: React.FC<MapleLeafSurfaceProps> = ({
       mode,
       onRelease,
       onUserInteraction,
+      selectedInk.color,
       stopListening,
       text,
     ]
@@ -473,6 +480,33 @@ export const MapleLeafSurface: React.FC<MapleLeafSurfaceProps> = ({
           </button>
         </div>
 
+        <div className="mx-0.5 h-3.5 w-px bg-white/10" />
+
+        {/* Organic Ink Color Swatches */}
+        <div className="flex items-center gap-1.5 px-0.5" title="Ink color">
+          {writingSurface.inkPalette.map((ink) => {
+            const isActive = selectedInk.id === ink.id;
+            return (
+              <button
+                key={ink.id}
+                type="button"
+                onClick={() => {
+                  onUserInteraction();
+                  setSelectedInk(ink);
+                }}
+                aria-label={`Select ${ink.label} ink`}
+                title={ink.label}
+                className={`h-3.5 w-3.5 rounded-full border transition-transform ${
+                  isActive
+                    ? "scale-125 border-amber-300 ring-1 ring-amber-400/60"
+                    : "border-white/25 hover:scale-110"
+                }`}
+                style={{ backgroundColor: ink.color }}
+              />
+            );
+          })}
+        </div>
+
         {inputMode === "brush" && hasBrushInk && (
           <>
             <div className="mx-0.5 h-3.5 w-px bg-white/10" />
@@ -537,6 +571,7 @@ export const MapleLeafSurface: React.FC<MapleLeafSurfaceProps> = ({
         onDragStart={() => {
           onUserInteraction();
           setIsDragging(true);
+          onDragStateChange?.(true);
           soundEngine.playRustle(0.6);
         }}
         onDrag={(_, info) => {
@@ -548,6 +583,7 @@ export const MapleLeafSurface: React.FC<MapleLeafSurfaceProps> = ({
         }}
         onDragEnd={() => {
           setIsDragging(false);
+          onDragStateChange?.(false);
           springRotate.set(0);
           const near = checkNearFire();
           onDragNearFire(false);
@@ -601,6 +637,12 @@ export const MapleLeafSurface: React.FC<MapleLeafSurfaceProps> = ({
               onUserInteraction();
               setText(e.target.value.slice(0, maxChars));
             }}
+            onKeyDown={(e) => {
+              if ((e.metaKey || e.ctrlKey) && e.key === "Enter" && hasContent) {
+                e.preventDefault();
+                triggerRelease();
+              }
+            }}
             onPointerDown={(e) => {
               if (inputMode === "type") {
                 e.stopPropagation();
@@ -612,14 +654,18 @@ export const MapleLeafSurface: React.FC<MapleLeafSurfaceProps> = ({
               inputMode === "brush" ? "" : writingSurface.placeholder
             }
             aria-label="Write your thought on the maple leaf"
-            className={`no-scrollbar h-full w-full resize-none bg-transparent text-center leading-[1.35] outline-none placeholder:text-[#2b1d12]/45 ${
-              inputMode === "brush" ? "pointer-events-none" : ""
-            }`}
+            className={`no-scrollbar h-full w-full resize-none bg-transparent text-center leading-[1.35] outline-none ${
+              selectedInk.isLight
+                ? "placeholder:text-[#fbf3e4]/60"
+                : "placeholder:text-[#170e08]/50"
+            } ${inputMode === "brush" ? "pointer-events-none" : ""}`}
             style={{
               fontFamily: "var(--font-yuji), var(--font-caveat), cursive",
               fontSize: `${autoFontSize}px`,
-              color: writingSurface.inkColor,
-              mixBlendMode: "multiply",
+              color: selectedInk.color,
+              textShadow: selectedInk.isLight
+                ? "0 1px 3px rgba(32, 10, 4, 0.45)"
+                : "0 1px 0 rgba(255, 220, 180, 0.14)",
             }}
           />
         </div>
@@ -636,9 +682,15 @@ export const MapleLeafSurface: React.FC<MapleLeafSurfaceProps> = ({
               }%`,
               color:
                 text.length >= maxChars
-                  ? "rgba(84, 16, 8, 0.9)"
-                  : "rgba(43, 29, 18, 0.72)",
-              mixBlendMode: "multiply",
+                  ? selectedInk.isLight
+                    ? "#fde68a"
+                    : "#4a0b06"
+                  : selectedInk.isLight
+                    ? "rgba(251, 243, 228, 0.8)"
+                    : "rgba(23, 14, 8, 0.78)",
+              textShadow: selectedInk.isLight
+                ? "0 1px 2px rgba(0, 0, 0, 0.45)"
+                : "none",
             }}
           >
             {text.length} / {maxChars}
@@ -657,7 +709,11 @@ export const MapleLeafSurface: React.FC<MapleLeafSurfaceProps> = ({
               ? "pointer-events-auto touch-none"
               : "pointer-events-none"
           }`}
-          style={{ mixBlendMode: "multiply" }}
+          style={{
+            filter: selectedInk.isLight
+              ? "drop-shadow(0 1px 2px rgba(32, 10, 4, 0.38))"
+              : "none",
+          }}
         />
       </motion.div>
 
