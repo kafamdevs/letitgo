@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useCallback, useMemo, useRef, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { AnimatePresence, motion } from "framer-motion";
 import { Check, Share2, Volume2, VolumeX } from "lucide-react";
 import { getRitualMode } from "@/ritual/registry";
@@ -31,6 +31,25 @@ export const LetItGoApp: React.FC = () => {
   const [releasedCount, setReleasedCount] = useState(0);
   const [leafKey, setLeafKey] = useState(0);
   const [headerCopied, setHeaderCopied] = useState(false);
+
+  // Only play sound while this window is visible AND focused
+  useEffect(() => {
+    const sync = () => {
+      const active = document.visibilityState === "visible" && document.hasFocus();
+      soundEngine.setBackgrounded(!active);
+    };
+    sync();
+    document.addEventListener("visibilitychange", sync);
+    window.addEventListener("blur", sync);
+    window.addEventListener("focus", sync);
+    window.addEventListener("pagehide", sync);
+    return () => {
+      document.removeEventListener("visibilitychange", sync);
+      window.removeEventListener("blur", sync);
+      window.removeEventListener("focus", sync);
+      window.removeEventListener("pagehide", sync);
+    };
+  }, []);
 
   // Unlock Web Audio API on first user interaction unless user explicitly muted
   const handleUserInteraction = useCallback(() => {

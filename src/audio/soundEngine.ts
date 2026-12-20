@@ -13,6 +13,18 @@ class ProceduralSoundEngine {
   private isMuted = true;
   private isInitialized = false;
   private lastRustleTime = 0;
+  private isBackgrounded = false;
+
+  /** Suspend all audio (e.g. tab hidden or window unfocused). */
+  public setBackgrounded(backgrounded: boolean): void {
+    this.isBackgrounded = backgrounded;
+    if (!this.ctx) return;
+    if (backgrounded) {
+      if (this.ctx.state === "running") void this.ctx.suspend();
+    } else if (!this.isMuted && this.ctx.state === "suspended") {
+      void this.ctx.resume();
+    }
+  }
 
   private ensureContext(): AudioContext | null {
     if (typeof window === "undefined") return null;
@@ -24,7 +36,7 @@ class ProceduralSoundEngine {
       if (!AudioCtx) return null;
       this.ctx = new AudioCtx();
     }
-    if (this.ctx.state === "suspended") {
+    if (this.ctx.state === "suspended" && !this.isBackgrounded) {
       void this.ctx.resume();
     }
     return this.ctx;
