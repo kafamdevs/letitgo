@@ -25,6 +25,12 @@ export const metadata: Metadata = {
   title: "LetItGo — Release Your Thoughts",
   description:
     "A serene, zero-login stress-relief ritual. Write or draw what weighs on you onto an autumn maple leaf and release it into the fire.",
+  manifest: "/manifest.webmanifest",
+  appleWebApp: {
+    capable: true,
+    statusBarStyle: "black-translucent",
+    title: "LetItGo",
+  },
 };
 
 export const viewport: Viewport = {

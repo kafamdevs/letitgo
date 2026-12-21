@@ -4,13 +4,17 @@
  * Respects browser autoplay policies: remains muted until user interaction.
  */
 
+export type AmbientPreset = "both" | "hearth" | "wind";
+
 class ProceduralSoundEngine {
   private ctx: AudioContext | null = null;
   private masterGain: GainNode | null = null;
   private fireGain: GainNode | null = null;
+  private windGain: GainNode | null = null;
   private noiseBuffer: AudioBuffer | null = null;
   private crackleTimer: number | null = null;
   private isMuted = true;
+  private ambientPreset: AmbientPreset = "both";
   private isInitialized = false;
   private lastRustleTime = 0;
   private isBackgrounded = false;
@@ -83,7 +87,7 @@ class ProceduralSoundEngine {
 
     // Continuous warm hearth rumble
     this.fireGain = ctx.createGain();
-    this.fireGain.gain.value = 0.32;
+    this.fireGain.gain.value = this.ambientPreset === "wind" ? 0 : 0.32;
     this.fireGain.connect(this.masterGain);
 
     const rumbleSource = ctx.createBufferSource();
@@ -123,6 +127,33 @@ class ProceduralSoundEngine {
     airGain.connect(this.fireGain);
     airSource.start(0, 1.3);
 
+    // Soft night wind through autumn trees (LFO-modulated bandpass noise)
+    this.windGain = ctx.createGain();
+    this.windGain.gain.value = this.ambientPreset === "hearth" ? 0 : 0.16;
+    this.windGain.connect(this.masterGain);
+
+    const windSource = ctx.createBufferSource();
+    windSource.buffer = this.noiseBuffer;
+    windSource.loop = true;
+
+    const windFilter = ctx.createBiquadFilter();
+    windFilter.type = "bandpass";
+    windFilter.frequency.value = 420;
+    windFilter.Q.value = 1.6;
+
+    const windLfo = ctx.createOscillator();
+    windLfo.type = "sine";
+    windLfo.frequency.value = 0.11;
+    const windLfoGain = ctx.createGain();
+    windLfoGain.gain.value = 160;
+    windLfo.connect(windLfoGain);
+    windLfoGain.connect(windFilter.frequency);
+    windLfo.start();
+
+    windSource.connect(windFilter);
+    windFilter.connect(this.windGain);
+    windSource.start(0, 0.7);
+
     this.isInitialized = true;
     this.scheduleNextCrackle();
   }
@@ -133,7 +164,12 @@ class ProceduralSoundEngine {
     }
     const delay = 90 + Math.random() * 420;
     this.crackleTimer = window.setTimeout(() => {
-      if (!this.isMuted && this.ctx && this.ctx.state === "running") {
+      if (
+        !this.isMuted &&
+        this.ambientPreset !== "wind" &&
+        this.ctx &&
+        this.ctx.state === "running"
+      ) {
         this.triggerCracklePop();
       }
       this.scheduleNextCrackle();
@@ -187,6 +223,32 @@ class ProceduralSoundEngine {
 
   public getMuted(): boolean {
     return this.isMuted;
+  }
+
+  public setAmbientPreset(preset: AmbientPreset): void {
+    this.ambientPreset = preset;
+    if (!this.ctx) return;
+    const now = this.ctx.currentTime;
+    if (this.fireGain) {
+      this.fireGain.gain.cancelScheduledValues(now);
+      this.fireGain.gain.setTargetAtTime(
+        preset === "wind" ? 0 : 0.32,
+        now,
+        0.25
+      );
+    }
+    if (this.windGain) {
+      this.windGain.gain.cancelScheduledValues(now);
+      this.windGain.gain.setTargetAtTime(
+        preset === "hearth" ? 0 : 0.16,
+        now,
+        0.25
+      );
+    }
+  }
+
+  public getAmbientPreset(): AmbientPreset {
+    return this.ambientPreset;
   }
 
   /** Gentle dried-leaf / paper rustle when dragging */

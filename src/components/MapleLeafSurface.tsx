@@ -17,6 +17,7 @@ import {
   Mic,
   MicOff,
   Type,
+  Undo2,
 } from "lucide-react";
 import { InputMode, RitualModeDefinition } from "@/ritual/types";
 import { createLeafSnapshot } from "@/ritual/snapshotLeaf";
@@ -81,6 +82,7 @@ export const MapleLeafSurface: React.FC<MapleLeafSurfaceProps> = ({
     writingSurface.fontSize.default
   );
   const [hasBrushInk, setHasBrushInk] = useState(false);
+  const [canUndoBrush, setCanUndoBrush] = useState(false);
   const [isListening, setIsListening] = useState(false);
   const [speechNotice, setSpeechNotice] = useState<string | null>(null);
   const [isDragging, setIsDragging] = useState(false);
@@ -94,6 +96,8 @@ export const MapleLeafSurface: React.FC<MapleLeafSurfaceProps> = ({
   // Drawing state refs
   const isDrawingRef = useRef(false);
   const lastPointRef = useRef<{ x: number; y: number } | null>(null);
+  const lastMidRef = useRef<{ x: number; y: number } | null>(null);
+  const brushHistoryRef = useRef<ImageData[]>([]);
 
   // Motion values for smooth drag & tilt
   const dragX = useMotionValue(0);
@@ -259,12 +263,20 @@ export const MapleLeafSurface: React.FC<MapleLeafSurfaceProps> = ({
     e.currentTarget.setPointerCapture(e.pointerId);
     const pt = getCanvasPoint(e);
     if (!pt) return;
-    isDrawingRef.current = true;
-    lastPointRef.current = pt;
-
-    // Draw initial dot inside clip
+    // Save snapshot for Undo (cap at 20 strokes)
     const canvas = brushCanvasRef.current;
     const ctx = canvas?.getContext("2d");
+    if (canvas && ctx) {
+      const snap = ctx.getImageData(0, 0, canvas.width, canvas.height);
+      brushHistoryRef.current = [...brushHistoryRef.current.slice(-19), snap];
+      setCanUndoBrush(true);
+    }
+
+    isDrawingRef.current = true;
+    lastPointRef.current = pt;
+    lastMidRef.current = pt;
+
+    // Draw initial dot inside clip
     if (canvas && ctx) {
       ctx.save();
       boundaryMask.traceCanvasPath(ctx, canvas.width, canvas.height);
@@ -284,7 +296,8 @@ export const MapleLeafSurface: React.FC<MapleLeafSurfaceProps> = ({
     const ctx = canvas?.getContext("2d");
     const pt = getCanvasPoint(e);
     const prev = lastPointRef.current;
-    if (!canvas || !ctx || !pt || !prev) return;
+    const prevMid = lastMidRef.current;
+    if (!canvas || !ctx || !pt || !prev || !prevMid) return;
 
     ctx.save();
     boundaryMask.traceCanvasPath(ctx, canvas.width, canvas.height);
@@ -300,12 +313,13 @@ export const MapleLeafSurface: React.FC<MapleLeafSurfaceProps> = ({
     const midY = (prev.y + pt.y) / 2;
 
     ctx.beginPath();
-    ctx.moveTo(prev.x, prev.y);
+    ctx.moveTo(prevMid.x, prevMid.y);
     ctx.quadraticCurveTo(prev.x, prev.y, midX, midY);
     ctx.stroke();
 
     ctx.restore();
     lastPointRef.current = pt;
+    lastMidRef.current = { x: midX, y: midY };
     setHasBrushInk(true);
   };
 
@@ -313,10 +327,24 @@ export const MapleLeafSurface: React.FC<MapleLeafSurfaceProps> = ({
     if (!isDrawingRef.current) return;
     isDrawingRef.current = false;
     lastPointRef.current = null;
+    lastMidRef.current = null;
     try {
       e.currentTarget.releasePointerCapture(e.pointerId);
     } catch {
       // ignore
+    }
+  };
+
+  const undoBrushInk = () => {
+    onUserInteraction();
+    const canvas = brushCanvasRef.current;
+    const ctx = canvas?.getContext("2d");
+    const prevSnap = brushHistoryRef.current.pop();
+    if (canvas && ctx && prevSnap) {
+      ctx.putImageData(prevSnap, 0, 0);
+      const remaining = brushHistoryRef.current.length > 0;
+      setCanUndoBrush(remaining);
+      setHasBrushInk(remaining);
     }
   };
 
@@ -326,6 +354,8 @@ export const MapleLeafSurface: React.FC<MapleLeafSurfaceProps> = ({
     const ctx = canvas?.getContext("2d");
     if (canvas && ctx) {
       ctx.clearRect(0, 0, canvas.width, canvas.height);
+      brushHistoryRef.current = [];
+      setCanUndoBrush(false);
       setHasBrushInk(false);
     }
   };
@@ -507,18 +537,33 @@ export const MapleLeafSurface: React.FC<MapleLeafSurfaceProps> = ({
           })}
         </div>
 
-        {inputMode === "brush" && hasBrushInk && (
+        {inputMode === "brush" && (canUndoBrush || hasBrushInk) && (
           <>
             <div className="mx-0.5 h-3.5 w-px bg-white/10" />
-            <button
-              type="button"
-              onClick={clearBrushInk}
-              className="flex items-center gap-1 rounded-full px-2 py-0.5 text-[11px] text-stone-400 transition hover:bg-white/10 hover:text-stone-200"
-              title="Clear brush ink"
-            >
-              <Eraser className="h-3 w-3" />
-              <span>Clear</span>
-            </button>
+            {canUndoBrush && (
+              <button
+                type="button"
+                onClick={undoBrushInk}
+                className="flex items-center gap-1 rounded-full px-2 py-0.5 text-[11px] text-stone-400 transition hover:bg-white/10 hover:text-stone-200"
+                title="Undo last stroke"
+                aria-label="Undo last stroke"
+              >
+                <Undo2 className="h-3 w-3" />
+                <span>Undo</span>
+              </button>
+            )}
+            {hasBrushInk && (
+              <button
+                type="button"
+                onClick={clearBrushInk}
+                className="flex items-center gap-1 rounded-full px-2 py-0.5 text-[11px] text-stone-400 transition hover:bg-white/10 hover:text-stone-200"
+                title="Clear brush ink"
+                aria-label="Clear brush ink"
+              >
+                <Eraser className="h-3 w-3" />
+                <span>Clear</span>
+              </button>
+            )}
           </>
         )}
       </div>

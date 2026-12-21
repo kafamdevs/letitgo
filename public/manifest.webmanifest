@@ -1,0 +1,17 @@
+{
+  "name": "LetItGo — Release Your Thoughts",
+  "short_name": "LetItGo",
+  "description": "A serene, zero-login stress-relief ritual. Write or draw what weighs on you onto an autumn maple leaf and release it into the fire.",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#0b0e11",
+  "theme_color": "#0b0e11",
+  "icons": [
+    {
+      "src": "/icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}
